@@ -925,7 +925,21 @@ export default function Trabajadores() {
       }).catch(() => resolve(null))
     })
 
-    Promise.all([import('jspdf'), loadLogo()]).then(([{ jsPDF }, logoData]) => {
+    // La misma firma de los presupuestos. Si no carga, queda solo la linea.
+    const loadFirma = () => new Promise(resolve => {
+      fetch('/firma.png').then(r => (r.ok ? r.blob() : Promise.reject())).then(blob => {
+        const reader = new FileReader()
+        reader.onload = e => {
+          const img = new Image()
+          img.onload = () => resolve({ data: e.target.result, w: img.naturalWidth, h: img.naturalHeight })
+          img.onerror = () => resolve(null)
+          img.src = e.target.result
+        }
+        reader.readAsDataURL(blob)
+      }).catch(() => resolve(null))
+    })
+
+    Promise.all([import('jspdf'), loadLogo(), loadFirma()]).then(([{ jsPDF }, logoData, firmaData]) => {
       const doc = new jsPDF({ unit: 'mm', format: 'a4' })
       const PW = 210
       const mL = 14, mR = 14
@@ -1080,6 +1094,15 @@ export default function Trabajadores() {
         doc.text(`Arequipa, ${lastDay} de ${MONTHS_ES[month-1]} de ${year}`, mL, y)
 
         y += 20
+        // Firma encima de la linea, centrada; la linea baja para que quepa.
+        if (firmaData) {
+          const firmaH = 20
+          const firmaW = Math.min(firmaH * (firmaData.w / firmaData.h), 60)
+          const hReal = firmaW * (firmaData.h / firmaData.w)
+          y += 6
+          doc.addImage(firmaData.data, 'PNG', PW / 2 - firmaW / 2, y - hReal - 1, firmaW, hReal)
+        }
+        doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.3)
         doc.line(PW / 2 - 30, y, PW / 2 + 30, y)
         doc.setFont('helvetica', 'bold'); doc.setFontSize(8)
         doc.text('EMPLEADOR', PW / 2, y + 4, { align: 'center' })
